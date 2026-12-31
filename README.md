@@ -32,6 +32,18 @@ L'accès permet de lire vos tâches et d'en créer, jamais de toucher à votre c
 
 `orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté.
 
+## Préparer un dossier pour un agent
+
+```sh
+orga init
+```
+
+La commande écrit dans le dossier courant une section « orga », le mode d'emploi de l'agent : quand lire vos tâches, quand en créer, et quand ne rien faire. Elle va dans `AGENTS.md`, créé au besoin, et aussi dans `CLAUDE.md` s'il existe sans importer `AGENTS.md`. Le dossier n'est rattaché à rien : votre liste est la même partout.
+
+Vous pouvez partager ces fichiers avec des collègues : sur un ordinateur sans `orga`, la section demande à l'agent de ne rien installer ni proposer tant que son utilisateur ne parle pas d'orga.
+
+Relancez la commande pour mettre la section à jour : elle remplace ce qui est entre ses deux commentaires, et laisse le reste du fichier tel quel. Quand la section du dossier est plus ancienne que la CLI, les autres commandes le signalent.
+
 ## Où est gardée la connexion
 
 L'adresse d'orga, votre email et le nom de l'ordinateur sont dans `~/.config/orga/`. Le secret de l'accès est dans le Trousseau sur Mac et, ailleurs, dans ce même dossier, dans un fichier que vous seul pouvez lire. Il n'est jamais affiché.
@@ -40,7 +52,7 @@ La variable `ORGA_CONFIG_DIR` désigne un autre dossier, qui contient alors tout
 
 ## Dans un script
 
-Un résultat va sur la sortie standard, avec le code de sortie 0. Un refus ou une panne va sur la sortie d'erreur, avec le code 1.
+Un résultat va sur la sortie standard, avec le code de sortie 0. Un refus ou une panne va sur la sortie d'erreur, avec le code 1. L'avertissement sur une section ancienne va aussi sur la sortie d'erreur, sans changer le code.
 
 ## Licence
 
