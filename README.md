@@ -43,6 +43,25 @@ orga task load O-2
 
 Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un texte, qui pourraient commander le terminal, ne sont pas affichés, sauf les retours à la ligne et les tabulations.
 
+## Créer une tâche
+
+```sh
+orga task add "Demander un devis"
+```
+
+La commande crée une seule tâche et affiche son identifiant, comme « O-5 créée. ». La tâche apparaît aussitôt dans vos listes ouvertes. Les guillemets sont facultatifs, mais sans eux votre terminal interprète des caractères comme `$` ou `*`.
+
+Sans argument, le texte vient de l'entrée standard, ce qui convient à plusieurs lignes et à un agent. Avec des apostrophes autour du mot de fin, le terminal n'y interprète rien :
+
+```sh
+orga task add <<'FIN_DE_LA_TACHE'
+Préparer la réunion :
+- réserver la salle
+FIN_DE_LA_TACHE
+```
+
+Un texte a 500 caractères au plus, sans compter les espaces et les lignes vides autour. S'il est vide ou trop long, la commande le refuse et ne crée rien.
+
 ## Préparer un dossier pour un agent
 
 ```sh
@@ -65,7 +84,7 @@ La variable `ORGA_CONFIG_DIR` désigne un autre dossier, qui contient alors tout
 
 Un résultat va sur la sortie standard, avec le code de sortie 0. Un refus ou une panne va sur la sortie d'erreur, avec le code 1. L'avertissement sur une section ancienne va aussi sur la sortie d'erreur, sans changer le code.
 
-Quand orga ne répond pas, la commande fait trois essais, puis s'arrête et le dit. Pendant l'attente d'une autorisation, `orga login` continue au contraire d'essayer jusqu'à la fin du code. Aucune redirection n'est suivie : donnez à `orga login` l'adresse exacte d'orga.
+Quand orga ne répond pas, la commande fait trois essais, puis s'arrête et le dit. Ces essais ne créent jamais deux fois la même tâche. Pendant l'attente d'une autorisation, `orga login` continue au contraire d'essayer jusqu'à la fin du code. Aucune redirection n'est suivie : donnez à `orga login` l'adresse exacte d'orga.
 
 ## Licence
 

@@ -9,6 +9,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { text as readAll } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const SAY = {
@@ -22,7 +23,10 @@ En attente de votre autorisation. Le code est valable 10 minutes.
 `,
   connected: ({ address, email }) => `Connecté à ${address} avec le compte ${email}.`,
   computer: ({ computer }) => `Ordinateur : ${computer}`,
-  already: ({ address, email }) => `Cet ordinateur est déjà connecté à ${address} avec le compte ${email}.
+  already: ({
+    address,
+    email,
+  }) => `Cet ordinateur est déjà connecté à ${address} avec le compte ${email}.
 Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   refused: "Accès refusé. Cet ordinateur n'est pas connecté.",
   expired: "Ce code n'est plus valable. Relancez orga login.",
@@ -34,6 +38,7 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   keychainRefused: "Le Trousseau a refusé l'accès : cet ordinateur n'est pas connecté.",
   keychainKept: "Le Trousseau n'a pas effacé l'accès de cet ordinateur.",
   down: "orga ne répond pas. Réessayez plus tard.",
+  downAdd: "orga ne répond pas : la tâche n'est pas enregistrée.",
   created: (file) => `${file} : créé, avec la section « orga ».`,
   added: (file) => `${file} : section « orga » ajoutée.`,
   replaced: (file) => `${file} : section « orga » remplacée.`,
@@ -43,6 +48,9 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
     `O-${number} · Créée le ${fullDate(new Date(createdAt))}\n${printable(text)}`,
   noTask: "Aucune tâche pour l'instant.",
   unknownTask: (id) => `Aucune tâche ${printable(id)} dans votre liste.`,
+  emptyText: "Texte vide : aucune tâche créée.",
+  tooLong: (length) => `Texte trop long : ${length}/${MAX_LENGTH} caractères. Aucune tâche créée.`,
+  taskCreated: ({ number }) => `O-${number} créée.`,
   unknownCommand:
     "Commande inconnue. Les commandes d'orga : login, status, logout, init, task list, task load, task add.",
   cannotRead: (file, reason) => `Impossible de lire ${file} : ${reason}.`,
@@ -69,6 +77,7 @@ const COMMANDS = {
   init: { run: init, most: 0 },
   "task list": { run: listTasks, most: 0 },
   "task load": { run: loadTask, most: 1 },
+  "task add": { run: addTask, most: Infinity },
 };
 
 async function login([given]) {
@@ -160,6 +169,32 @@ async function loadTask([given]) {
   if (!task) throw new Refusal(SAY.unknownTask(given.toUpperCase()));
   say(SAY.task(task));
 }
+
+/** The text is the arguments or, without any, the standard input, which a shell doesn't interpret. */
+async function addTask(words) {
+  if (!readConnection()) throw new Refusal(SAY.notConnected);
+  // At a keyboard, it would wait for a text without saying so.
+  const typed =
+    words.length || process.stdin.isTTY ? words.join(" ") : await readAll(process.stdin);
+  const text = normalizeText(typed);
+  if (!text) throw new Refusal(SAY.emptyText);
+  const { length } = [...text];
+  if (length > MAX_LENGTH) throw new Refusal(SAY.tooLong(length));
+
+  // Made once for all the tries: orga adds only one task for the same `id`.
+  const body = { id: randomUUID(), text };
+  const { task } = await requestConnected("POST", "/taches", { body }).catch((error) => {
+    throw error instanceof Down ? new Refusal(SAY.downAdd) : error;
+  });
+  say(SAY.taskCreated(task));
+}
+
+// The rules of orga for a text, which it applies again: 500 characters, counted in Unicode code
+// points, with one kind of line break, no null character, and no spaces nor empty lines around.
+
+const MAX_LENGTH = 500;
+
+const normalizeText = (text) => text.replaceAll("\0", "").replace(/\r\n?/g, "\n").trim();
 
 // ——— orga ———
 
