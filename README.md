@@ -30,7 +30,7 @@ L'adresse est retenue : ensuite, `orga login` suffit. Elle doit commencer par `h
 
 L'accès permet de lire vos tâches et d'en créer, jamais de toucher à votre compte ni à votre mot de passe. Tous les agents de l'ordinateur le partagent.
 
-`orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté. Si orga ne répond pas, elle montre la connexion que l'ordinateur a retenue.
+`orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté. Si orga ne répond pas, elle montre la connexion que l'ordinateur a retenue. Sur un ordinateur déjà connecté, `orga login` la rappelle aussi, sans rien changer.
 
 ## Déconnecter un ordinateur
 
@@ -86,7 +86,7 @@ Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un tex
 
 ## Où est gardée la connexion
 
-L'adresse d'orga, votre email et le nom de l'ordinateur sont dans `~/.config/orga/`. Le secret de l'accès est dans le Trousseau sur Mac et, ailleurs, dans ce même dossier, dans un fichier que vous seul pouvez lire. Il n'est jamais affiché.
+L'adresse d'orga, votre email et le nom de l'ordinateur sont dans `~/.config/orga/`. Le secret de l'accès est dans le Trousseau sur Mac et, ailleurs, dans ce même dossier, dans un fichier que vous seul pouvez lire. Il n'est jamais affiché. Si le Trousseau est verrouillé ou refuse sa lecture, la commande le dit et s'arrête sans rien changer : déverrouillez-le, puis relancez-la.
 
 La variable `ORGA_CONFIG_DIR` désigne un autre dossier, qui contient alors toute la connexion, secret compris : c'est une connexion à part, sans le Trousseau.
 

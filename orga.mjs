@@ -37,6 +37,8 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   notConnected: "Cet ordinateur n'est pas connecté à orga. Lancez orga login.",
   withdrawn: "L'accès de cet ordinateur a été retiré. Relancez orga login.",
   keychainRefused: "Le Trousseau a refusé l'accès : cet ordinateur n'est pas connecté.",
+  keychainUnread:
+    "Le Trousseau a refusé de donner l'accès de cet ordinateur. Déverrouillez-le ou autorisez sa lecture, puis relancez la commande.",
   keychainKept: "Le Trousseau n'a pas effacé l'accès de cet ordinateur.",
   down: "orga ne répond pas. Réessayez plus tard.",
   downAdd: "orga ne répond pas : la tâche n'est pas enregistrée.",
@@ -68,6 +70,13 @@ class Refusal extends Error {}
 class Down extends Refusal {
   constructor() {
     super(SAY.down);
+  }
+}
+
+/** The Keychain didn't let the secret be read: whether this computer is connected is unknown. */
+class Unread extends Refusal {
+  constructor() {
+    super(SAY.keychainUnread);
   }
 }
 
@@ -141,12 +150,8 @@ async function answerTo(address, secret) {
   }
 }
 
-/** The connection of this computer, as it remembers it when orga doesn't answer. */
 async function status() {
-  const current = await currentAccess().catch((error) => {
-    if (error instanceof Down) return readConnection();
-    throw error;
-  });
+  const current = await currentAccess();
   if (!current) throw new Refusal(SAY.notConnected);
   say(`${SAY.connected(current)}\n${SAY.computer(current)}`);
 }
@@ -172,7 +177,17 @@ function init() {
     const included = IMPORT.test(claude.replace(CODE, ""));
     if (!included || holdsSection(claude)) say(writeSection("CLAUDE.md"));
   }
-  if (!readConnection()) say(SAY.notConnected);
+  if (!mayBeConnected()) say(SAY.notConnected);
+}
+
+/** Whether to say nothing of `orga login`: a Keychain that refuses is not a missing connection. */
+function mayBeConnected() {
+  try {
+    return readConnection() !== null;
+  } catch (error) {
+    if (error instanceof Unread) return true;
+    throw error;
+  }
 }
 
 /** Every task, in the order orga gives them: the most recent first. */
@@ -286,11 +301,17 @@ class Withdrawn extends Refusal {
   }
 }
 
-/** The connection of this computer, checked with orga, or null without one. */
+/**
+ * The connection of this computer, or null without one. Checked with orga or, when it doesn't
+ * answer, as this computer remembers it.
+ */
 async function currentAccess() {
   const connection = readConnection();
   if (!connection) return null;
-  const { email, computer } = await requestConnected("GET", "/acces");
+  const { email, computer } = await requestConnected("GET", "/acces").catch((error) => {
+    if (error instanceof Down) return connection;
+    throw error;
+  });
   return { address: connection.address, email, computer };
 }
 
@@ -331,7 +352,10 @@ const secrets =
     ? keychain()
     : secretFile(path.join(FOLDER, "secret"));
 
-/** The connection this computer keeps, or null: it may have been withdrawn since. */
+/**
+ * The connection this computer keeps, or null: it may have been withdrawn since. Throws `Unread` when
+ * the Keychain refuses to say.
+ */
 function readConnection() {
   const { address, email, computer } = readConnectionFile();
   const secret = address && email ? secrets.read(address) : null;
@@ -384,24 +408,30 @@ function keychain() {
     return { status, stdout: stdout ?? "" };
   };
   const entry = (address) => ["-s", "orga-cli", "-a", address];
-  const read = (address) => {
+  // For `security`, 44 says that there is no such entry.
+  const ABSENT = 44;
+  const find = (address) => {
     const { status, stdout } = security(["find-generic-password", ...entry(address), "-w"]);
-    return (status === 0 && stdout.trim()) || null;
+    return { status, secret: (status === 0 && stdout.trim()) || null };
   };
   return {
-    read,
+    /** Any other status is a refusal, such as that of a locked Keychain. */
+    read(address) {
+      const { status, secret } = find(address);
+      if (status !== 0 && status !== ABSENT) throw new Unread();
+      return secret;
+    },
     write(address, secret) {
       // On its standard input: any program of the machine can read the arguments of another. An
       // origin and a hexadecimal secret hold nothing to escape. It says little when it fails, so the
       // secret is read again.
       const add = ["add-generic-password", "-U", ...entry(address), "-w", secret];
       security(["-i"], `${add.join(" ")}\n`);
-      if (read(address) !== secret) throw new Refusal(SAY.keychainRefused);
+      if (find(address).secret !== secret) throw new Refusal(SAY.keychainRefused);
     },
     erase(address) {
       const { status } = security(["delete-generic-password", ...entry(address)]);
-      // 44: there is no such entry.
-      if (status !== 0 && status !== 44) throw new Refusal(SAY.keychainKept);
+      if (status !== 0 && status !== ABSENT) throw new Refusal(SAY.keychainKept);
     },
   };
 }
