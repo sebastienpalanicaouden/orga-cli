@@ -32,16 +32,15 @@ L'accès permet de lire vos tâches et d'en créer, jamais de toucher à votre c
 
 `orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté. Si orga ne répond pas, elle montre la connexion que l'ordinateur a retenue.
 
-## Lire ses tâches
+## Déconnecter un ordinateur
 
 ```sh
-orga task list
-orga task load O-2
+orga logout
 ```
 
-`orga task list` affiche toutes vos tâches, la plus récente d'abord, chacune avec son identifiant, sa date et son texte entier. `orga task load` n'en affiche qu'une, d'après son identifiant : `O-2` ou `o-2`.
+La commande retire l'accès auprès d'orga, puis l'efface de l'ordinateur. Si orga ne répond pas, elle le dit et l'accès reste : relancez-la plus tard. Lancez-la aussi avant de changer de compte ou d'adresse. L'adresse reste retenue : `orga login` suffit pour revenir, et `orga login <adresse>` la remplace.
 
-Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un texte, qui pourraient commander le terminal, ne sont pas affichés, sauf les retours à la ligne et les tabulations.
+Changer de mot de passe dans orga retire l'accès de tous vos ordinateurs. La commande suivante le dit, et `orga login` les reconnecte.
 
 ## Créer une tâche
 
@@ -73,6 +72,17 @@ La commande écrit dans le dossier courant une section « orga », le mode d'emp
 Vous pouvez partager ces fichiers avec des collègues : sur un ordinateur sans `orga`, la section demande à l'agent de ne rien installer ni proposer tant que son utilisateur ne parle pas d'orga.
 
 Relancez la commande pour mettre la section à jour : elle remplace ce qui est entre ses deux commentaires, et laisse le reste du fichier tel quel. Quand la section du dossier est plus ancienne que la CLI, les autres commandes le signalent.
+
+## Lire ses tâches
+
+```sh
+orga task list
+orga task load O-2
+```
+
+`orga task list` affiche toutes vos tâches, la plus récente d'abord, chacune avec son identifiant, sa date et son texte entier. `orga task load` n'en affiche qu'une, d'après son identifiant : `O-2` ou `o-2`.
+
+Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un texte, qui pourraient commander le terminal, ne sont pas affichés, sauf les retours à la ligne et les tabulations.
 
 ## Où est gardée la connexion
 
