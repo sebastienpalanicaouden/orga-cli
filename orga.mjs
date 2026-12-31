@@ -39,6 +39,10 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   replaced: (file) => `${file} : section « orga » remplacée.`,
   oldSection:
     "La section « orga » de ce dossier est plus ancienne que la CLI : lancez orga init.\n",
+  task: ({ number, text, createdAt }) =>
+    `O-${number} · Créée le ${fullDate(new Date(createdAt))}\n${printable(text)}`,
+  noTask: "Aucune tâche pour l'instant.",
+  unknownTask: (id) => `Aucune tâche ${printable(id)} dans votre liste.`,
   unknownCommand:
     "Commande inconnue. Les commandes d'orga : login, status, logout, init, task list, task load, task add.",
   cannotRead: (file, reason) => `Impossible de lire ${file} : ${reason}.`,
@@ -63,6 +67,8 @@ const COMMANDS = {
   login: { run: login, most: 1 },
   status: { run: status, most: 0 },
   init: { run: init, most: 0 },
+  "task list": { run: listTasks, most: 0 },
+  "task load": { run: loadTask, most: 1 },
 };
 
 async function login([given]) {
@@ -137,6 +143,22 @@ function init() {
     if (!included || holdsSection(claude)) say(writeSection("CLAUDE.md"));
   }
   if (!readConnection()) say(SAY.notConnected);
+}
+
+/** Every task, in the order orga gives them: the most recent first. */
+async function listTasks() {
+  const { tasks } = await requestConnected("GET", "/taches");
+  say(tasks.map(SAY.task).join("\n\n") || SAY.noTask);
+}
+
+async function loadTask([given]) {
+  if (!given) throw new Refusal(SAY.unknownCommand);
+  // No task has the number 0: what isn't an identifier is unknown too, but only once this computer
+  // proved to be connected, as for any other command.
+  const number = given.match(/^O-([1-9]\d{0,9})$/i)?.[1] ?? 0;
+  const { task } = await requestConnected("GET", `/taches/${number}`, { accept: [404] });
+  if (!task) throw new Refusal(SAY.unknownTask(given.toUpperCase()));
+  say(SAY.task(task));
 }
 
 // ——— orga ———
@@ -484,8 +506,24 @@ const reasonOf = (error) => REASONS[error.code] ?? error.code ?? error.message;
 
 // ——— Running ———
 
+/** A date in full, at the time of this computer: « 1er décembre 2026 à 08:47 ». */
+function fullDate(date) {
+  const written = (options) => new Intl.DateTimeFormat("fr-FR", options).format(date);
+  const day = date.getDate() === 1 ? "1er" : date.getDate();
+  const time = written({ hour: "2-digit", minute: "2-digit" });
+  return `${day} ${written({ month: "long" })} ${date.getFullYear()} à ${time}`;
+}
+
+/** A text without what would command the terminal: of the control characters, lines and tabs stay. */
+const printable = (text) => text.replace(/[^\P{Cc}\n\t]/gu, "");
+
 /** Prints a result. */
 const say = (text) => process.stdout.write(`${text}\n`);
+
+// What reads the result may stop before its end, as `orga task list | head` does: no failure.
+process.stdout.on("error", (error) => {
+  if (error.code !== "EPIPE") throw error;
+});
 
 /** The command these arguments name, of two words or one, or undefined when none takes them. */
 function commandOf(args) {

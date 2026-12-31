@@ -32,6 +32,17 @@ L'accès permet de lire vos tâches et d'en créer, jamais de toucher à votre c
 
 `orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté. Si orga ne répond pas, elle montre la connexion que l'ordinateur a retenue.
 
+## Lire ses tâches
+
+```sh
+orga task list
+orga task load O-2
+```
+
+`orga task list` affiche toutes vos tâches, la plus récente d'abord, chacune avec son identifiant, sa date et son texte entier. `orga task load` n'en affiche qu'une, d'après son identifiant : `O-2` ou `o-2`.
+
+Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un texte, qui pourraient commander le terminal, ne sont pas affichés, sauf les retours à la ligne et les tabulations.
+
 ## Préparer un dossier pour un agent
 
 ```sh
