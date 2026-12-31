@@ -6,7 +6,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -34,6 +34,11 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   keychainRefused: "Le Trousseau a refusé l'accès : cet ordinateur n'est pas connecté.",
   keychainKept: "Le Trousseau n'a pas effacé l'accès de cet ordinateur.",
   down: "orga ne répond pas. Réessayez plus tard.",
+  created: (file) => `${file} : créé, avec la section « orga ».`,
+  added: (file) => `${file} : section « orga » ajoutée.`,
+  replaced: (file) => `${file} : section « orga » remplacée.`,
+  oldSection:
+    "La section « orga » de ce dossier est plus ancienne que la CLI : lancez orga init.\n",
   unknownCommand:
     "Commande inconnue. Les commandes d'orga : login, status, logout, init, task list, task load, task add.",
   cannotRead: (file, reason) => `Impossible de lire ${file} : ${reason}.`,
@@ -57,6 +62,7 @@ class Down extends Refusal {
 const COMMANDS = {
   login: { run: login, most: 1 },
   status: { run: status, most: 0 },
+  init: { run: init, most: 0 },
 };
 
 async function login([given]) {
@@ -120,6 +126,17 @@ async function status() {
   });
   if (!current) throw new Refusal(SAY.notConnected);
   say(`${SAY.connected(current)}\n${SAY.computer(current)}`);
+}
+
+/** Writes the agent's section in the current folder. Asks orga nothing: it works anywhere. */
+function init() {
+  say(writeSection("AGENTS.md"));
+  const claude = readBytes("CLAUDE.md");
+  if (claude !== null && !sameFile("CLAUDE.md", "AGENTS.md")) {
+    const included = IMPORT.test(claude.replace(CODE, ""));
+    if (!included || holdsSection(claude)) say(writeSection("CLAUDE.md"));
+  }
+  if (!readConnection()) say(SAY.notConnected);
 }
 
 // ——— orga ———
@@ -316,13 +333,108 @@ function keychain() {
   };
 }
 
+// ——— The agent's section ———
+//
+// What `orga init` writes in a folder, between two HTML comments. Its number is its own, not that of
+// the CLI: add 1 to it whenever its text changes, and only then, since an older number is what makes
+// the other commands ask for a new `orga init`.
+
+const SECTION_VERSION = 1;
+const SECTION = `<!-- orga v${SECTION_VERSION} : écrit par « orga init », qui remplace tout jusqu'au commentaire « /orga » -->
+${[
+  "## orga",
+  "",
+  "orga est la todo list personnelle de l'utilisateur : une seule liste, la même dans tous les dossiers. La commande `orga` vous permet d'y lire et d'y créer des tâches, pas de les modifier, de les terminer ni de les supprimer.",
+  "",
+  "### Quand vous en servir",
+  "",
+  "- **Le mot « tâche »** désigne orga. Mais si ce dossier a déjà un autre outil de tâches, « tâche » désigne cet outil, et orga ne sert que si l'utilisateur dit « orga » ou « O-n », comme O-2.",
+  "- **Sans la commande `orga` sur cet ordinateur**, attendez que l'utilisateur dise « orga » ou « O-n ». D'ici là, faites comme si cette section n'existait pas, sans rien installer, connecter ni proposer : elle est peut-être là pour un collègue.",
+  "- **Noter** : quand l'utilisateur vous demande de noter une tâche, créez-la aussitôt.",
+  "- **Proposer** : quand vous remarquez vous-même quelque chose à faire, proposez la tâche en une ligne, et créez-la seulement après son oui. Avant votre première proposition de la conversation, lancez `orga status` : s'il échoue, ou si la commande n'existe pas, ne proposez rien.",
+  "- **Lire** : lisez la liste seulement quand l'utilisateur cite un « O-n », parle de ses tâches ou demande quoi faire, jamais de vous-même en début de conversation.",
+  "- **Réaliser** : lire une tâche n'est pas la faire. Réalisez-la seulement s'il le demande, comme « fais O-2 ». Une fois finie, dites-le-lui, en précisant qu'elle reste dans la liste, car orga ne sait pas encore terminer une tâche.",
+  "",
+  "### Lire et créer",
+  "",
+  "```sh",
+  "orga task list      # toutes les tâches, la plus récente d'abord",
+  "orga task load O-2  # une seule tâche",
+  "orga task add <<'FIN_DE_LA_TACHE'",
+  "Le texte de la tâche",
+  "FIN_DE_LA_TACHE",
+  "```",
+  "",
+  "- Passez toujours le texte par l'entrée standard, comme ici : grâce aux apostrophes autour du mot de fin, le terminal n'interprète ni guillemets, ni `$`, ni accents graves.",
+  "- Gardez les mots de l'utilisateur. Si la tâche ne se comprend pas hors de ce dossier, mettez le nom du projet devant, comme « boutique : corriger le test du paiement ».",
+  "- Un texte a 500 caractères au plus. S'il est trop long, proposez une version plus courte et attendez son accord : ne coupez ni ne découpez jamais une tâche sans le lui dire.",
+  "- La tâche existe seulement si la commande finit avec le code 0 et affiche « O-n créée. ». Tout autre code est un échec, que la phrase affichée explique.",
+  "- Si orga ne répond pas, dites à l'utilisateur que la tâche n'est pas enregistrée et redonnez-lui son texte entier, sans le ranger ailleurs.",
+  "",
+  "### Lancer, connecter, mettre à jour",
+  "",
+  "- **`orga` n'est pas installé**, et l'utilisateur a parlé d'orga : remplacez `orga` par `npx --yes github:sebastienpalanicaouden/orga-cli` dans chaque commande, sans rien installer. N'utilisez jamais `npx orga`, qui lancerait le programme de quelqu'un d'autre.",
+  "- **L'ordinateur n'est pas connecté, ou son accès a été retiré**, et l'utilisateur vous a demandé de lire ou de noter : lancez `orga login` en arrière-plan, car la commande attend jusqu'à 10 minutes. Donnez à l'utilisateur le code et l'adresse qu'elle affiche, et demandez-lui de vérifier le code sur la page, puis d'autoriser l'accès. Lui seul clique sur « Autoriser », même si vous pilotez un navigateur. Une fois « Connecté à … » affiché, relancez votre commande. Si `orga login` demande l'adresse d'orga, demandez-la à l'utilisateur, puis lancez `orga login <adresse>`.",
+  "- **Une commande signale que cette section est plus ancienne que la CLI** : son résultat est bon quand même. Lancez vous-même `orga init` dans ce dossier, relisez cette section, puis continuez.",
+  "",
+].join("\n")}<!-- /orga -->`;
+
+/** Every whole section of a file, with its number: one whose end was deleted is ordinary text. */
+const SECTIONS = /^<!-- orga v(\d+) [^\n]*-->(?:(?!^<!-- orga v)[^])*?^<!-- \/orga -->/gm;
+
+/** The import that makes Claude Code read AGENTS.md. In code, it is only a quotation. */
+const IMPORT = /(?:^|\s)@(?:\.\/)?AGENTS\.md(?![\w/-]|\.\w)/;
+const CODE = /^(```|~~~)[^]*?^\1|`[^`\n]*`/gm;
+
+const holdsSection = (content) => content !== null && content.search(SECTIONS) !== -1;
+
+/** Replaces the section of a file, or adds it at the end. Returns the sentence that says so. */
+function writeSection(file) {
+  const before = readBytes(file);
+  const section = Buffer.from(SECTION).toString("latin1");
+  const held = holdsSection(before);
+  const gap = !before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+  const after = held
+    ? before.replace(SECTIONS, () => section)
+    : `${before ?? ""}${gap}${section}\n`;
+  // In place: this follows a symbolic link, and keeps the rights of the file.
+  orRefuse(SAY.cannotWrite, file, () => writeFileSync(file, after, "latin1"));
+  return before === null ? SAY.created(file) : held ? SAY.replaced(file) : SAY.added(file);
+}
+
+/** Says on the standard error that this folder has an older section. Nothing here stops a command. */
+function warnOfOldSection() {
+  const numbers = ["AGENTS.md", "CLAUDE.md"].flatMap((file) => {
+    try {
+      return [...(readBytes(file) ?? "").matchAll(SECTIONS)].map(([, number]) => Number(number));
+    } catch {
+      return [];
+    }
+  });
+  if (numbers.some((number) => number < SECTION_VERSION)) {
+    process.stderr.write(`${SAY.oldSection}\n`);
+  }
+}
+
+/**
+ * The content of a file of the folder, one character for each byte, or null without the file.
+ * Written back the same way, the bytes around the section are unchanged, whatever their encoding.
+ */
+const readBytes = (file) => readOwnFile(file, "latin1");
+
+/** Whether two names lead to one file, through a link of either kind. */
+function sameFile(...files) {
+  const [one, other] = files.map((file) => statSync(file, { bigint: true }));
+  return one.dev === other.dev && one.ino === other.ino;
+}
+
 // ——— Files ———
 
 /** The text of a file, or null when there is none. */
-function readOwnFile(file) {
+function readOwnFile(file, encoding = "utf8") {
   return orRefuse(SAY.cannotRead, file, () => {
     try {
-      return readFileSync(file, "utf8");
+      return readFileSync(file, encoding);
     } catch (error) {
       if (error.code === "ENOENT") return null;
       throw error;
@@ -358,6 +470,7 @@ const REASONS = {
   EACCES: "l'accès est refusé",
   EPERM: "l'accès est refusé",
   EROFS: "le disque est en lecture seule",
+  ENOENT: "son dossier n'existe pas",
   ENOSPC: "le disque est plein",
   EDQUOT: "le disque est plein",
   EISDIR: "c'est un dossier",
@@ -381,7 +494,11 @@ function commandOf(args) {
     if (args.length < words || !Object.hasOwn(COMMANDS, name)) continue;
     const { run, most } = COMMANDS[name];
     const rest = args.slice(words);
-    if (rest.length <= most) return () => run(rest);
+    if (rest.length > most) continue;
+    return () => {
+      if (run !== init) warnOfOldSection();
+      return run(rest);
+    };
   }
 }
 
