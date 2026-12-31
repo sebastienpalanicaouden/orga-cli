@@ -54,6 +54,17 @@ Vous pouvez partager ces fichiers avec des collègues : sur un ordinateur sans `
 
 Relancez la commande pour mettre la section à jour : elle remplace ce qui est entre ses deux commentaires, et laisse le reste du fichier tel quel. Quand la section du dossier est plus ancienne que la CLI, les autres commandes le signalent.
 
+## Lire ses tâches
+
+```sh
+orga task list
+orga task load O-2
+```
+
+`orga task list` affiche toutes vos tâches, la plus récente d'abord, chacune avec son identifiant, sa date et son texte entier. `orga task load` n'en affiche qu'une, d'après son identifiant : `O-2` ou `o-2`.
+
+Les dates sont à l'heure de l'ordinateur. Les caractères de contrôle d'un texte, qui pourraient commander le terminal, ne sont pas affichés, sauf les retours à la ligne et les tabulations.
+
 ## Où est gardée la connexion
 
 L'adresse d'orga, votre email et le nom de l'ordinateur sont dans `~/.config/orga/`. Le secret de l'accès est dans le Trousseau sur Mac et, ailleurs, dans ce même dossier, dans un fichier que vous seul pouvez lire. Il n'est jamais affiché.
