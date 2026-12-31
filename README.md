@@ -32,6 +32,16 @@ L'accès permet de lire vos tâches et d'en créer, jamais de toucher à votre c
 
 `orga status` dit à quelle adresse et avec quel compte l'ordinateur est connecté. Si orga ne répond pas, elle montre la connexion que l'ordinateur a retenue.
 
+## Déconnecter un ordinateur
+
+```sh
+orga logout
+```
+
+La commande retire l'accès auprès d'orga, puis l'efface de l'ordinateur. Si orga ne répond pas, elle le dit et l'accès reste : relancez-la plus tard. Lancez-la aussi avant de changer de compte ou d'adresse. L'adresse reste retenue : `orga login` suffit pour revenir, et `orga login <adresse>` la remplace.
+
+Changer de mot de passe dans orga retire l'accès de tous vos ordinateurs. La commande suivante le dit, et `orga login` les reconnecte.
+
 ## Préparer un dossier pour un agent
 
 ```sh

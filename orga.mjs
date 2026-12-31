@@ -29,11 +29,14 @@ Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
   noAddress: "Indiquez l'adresse d'orga : orga login <adresse>",
   refusedAddress:
     "Adresse refusée : elle doit commencer par https://, sauf sur localhost. Sinon, votre accès circulerait en clair.",
+  loggedOut: "Déconnecté. L'accès de cet ordinateur est retiré.",
   notConnected: "Cet ordinateur n'est pas connecté à orga. Lancez orga login.",
   withdrawn: "L'accès de cet ordinateur a été retiré. Relancez orga login.",
   keychainRefused: "Le Trousseau a refusé l'accès : cet ordinateur n'est pas connecté.",
   keychainKept: "Le Trousseau n'a pas effacé l'accès de cet ordinateur.",
   down: "orga ne répond pas. Réessayez plus tard.",
+  downLogout:
+    "orga ne répond pas : l'accès de cet ordinateur n'est pas retiré. Réessayez plus tard.",
   created: (file) => `${file} : créé, avec la section « orga ».`,
   added: (file) => `${file} : section « orga » ajoutée.`,
   replaced: (file) => `${file} : section « orga » remplacée.`,
@@ -62,11 +65,16 @@ class Down extends Refusal {
 const COMMANDS = {
   login: { run: login, most: 1 },
   status: { run: status, most: 0 },
+  logout: { run: logout, most: 0 },
   init: { run: init, most: 0 },
 };
 
 async function login([given]) {
-  const current = await currentAccess();
+  const current = await currentAccess().catch((error) => {
+    // Withdrawn, and now erased: this computer may connect again.
+    if (error instanceof Withdrawn) return null;
+    throw error;
+  });
   if (current) throw new Refusal(SAY.already(current));
 
   const address = given ? originOf(given) : rememberedAddress();
@@ -126,6 +134,19 @@ async function status() {
   });
   if (!current) throw new Refusal(SAY.notConnected);
   say(`${SAY.connected(current)}\n${SAY.computer(current)}`);
+}
+
+/** Withdraws the access of this computer, and keeps it when orga doesn't answer. */
+async function logout() {
+  try {
+    await requestConnected("DELETE", "/acces");
+    disconnect();
+  } catch (error) {
+    if (error instanceof Down) throw new Refusal(SAY.downLogout);
+    // Already withdrawn, maybe by a try whose answer was lost: `requestConnected` erased it.
+    if (!(error instanceof Withdrawn)) throw error;
+  }
+  say(SAY.loggedOut);
 }
 
 /** Writes the agent's section in the current folder. Asks orga nothing: it works anywhere. */
@@ -208,17 +229,12 @@ class Withdrawn extends Refusal {
   }
 }
 
-/** The connection of this computer, checked with orga, or null without one or once withdrawn. */
+/** The connection of this computer, checked with orga, or null without one. */
 async function currentAccess() {
   const connection = readConnection();
   if (!connection) return null;
-  try {
-    const { email, computer } = await requestConnected("GET", "/acces");
-    return { address: connection.address, email, computer };
-  } catch (error) {
-    if (error instanceof Withdrawn) return null;
-    throw error;
-  }
+  const { email, computer } = await requestConnected("GET", "/acces");
+  return { address: connection.address, email, computer };
 }
 
 /** The origin of the address a person gives, refused when an access would travel in clear. */
