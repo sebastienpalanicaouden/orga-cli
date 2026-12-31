@@ -24,6 +24,7 @@ En attente de votre autorisation. Le code est valable 10 minutes.
   computer: ({ computer }) => `Ordinateur : ${computer}`,
   already: ({ address, email }) => `Cet ordinateur est déjà connecté à ${address} avec le compte ${email}.
 Pour changer de compte ou d'adresse, lancez d'abord orga logout.`,
+  refused: "Accès refusé. Cet ordinateur n'est pas connecté.",
   expired: "Ce code n'est plus valable. Relancez orga login.",
   noAddress: "Indiquez l'adresse d'orga : orga login <adresse>",
   refusedAddress:
@@ -76,12 +77,10 @@ async function login([given]) {
   const page = `${address}/autoriser/${code}`;
   say(SAY.waiting(code, page));
   openInBrowser(page);
-  const { email } = await answerTo(address, secret);
+  const { email, computer } = await answerTo(address, secret);
 
-  const granted = { address, secret };
   try {
-    const { computer } = await request(address, "GET", "/acces", { secret });
-    connect({ ...granted, email, computer });
+    connect({ address, secret, email, computer });
   } catch (error) {
     // An access this computer can't keep must not stay open.
     await request(address, "DELETE", "/acces", { secret }).catch(() => {});
@@ -90,33 +89,70 @@ async function login([given]) {
   say(SAY.connected({ address, email }));
 }
 
-/** Waits for the answer given in the browser, and returns it once it is an authorization. */
+/**
+ * Waits for the answer given in the browser, and returns it once it is an authorization. A failure
+ * stops nothing: orga alone says when the code is over. Without it, the wait lasts the 10 minutes of
+ * the code, and the one more during which orga still gives an answer.
+ */
 async function answerTo(address, secret) {
+  const end = Date.now() + 11 * 60_000;
   for (;;) {
     await sleep(2_000);
-    const answer = await request(address, "GET", "/demande", { secret });
+    let answer;
+    try {
+      answer = await request(address, "GET", "/demande", { secret });
+    } catch (error) {
+      if (!(error instanceof Down)) throw error;
+      if (Date.now() < end) continue;
+      throw new Refusal(SAY.expired);
+    }
     if (answer.state === "authorized") return answer;
+    if (answer.state === "refused") throw new Refusal(SAY.refused);
     if (answer.state !== "pending") throw new Refusal(SAY.expired);
   }
 }
 
+/** The connection of this computer, as it remembers it when orga doesn't answer. */
 async function status() {
-  const current = await currentAccess();
+  const current = await currentAccess().catch((error) => {
+    if (error instanceof Down) return readConnection();
+    throw error;
+  });
   if (!current) throw new Refusal(SAY.notConnected);
   say(`${SAY.connected(current)}\n${SAY.computer(current)}`);
 }
 
 // ——— orga ———
 
+/** What a failure waits for before each new try, in milliseconds. */
+const NEW_TRIES = [1_000, 2_000];
+
 /**
  * The only function that calls orga: sends JSON, and returns the JSON object of the answer. `accept`
- * lists the refusals the command handles itself: it then gets `{ refused: status }`. Anything else
- * than an answer of orga is `Down`. It follows no redirection: the secret goes nowhere else.
+ * lists the refusals the command handles itself: it then gets `{ refused: status }`. Any other one is
+ * `Down`, as is a failure, once it was tried three times: what is sent must bear to be sent again,
+ * as orga may have handled it before its answer was lost.
  */
-async function request(address, method, route, { secret, body, accept = [] } = {}) {
-  let response, answer;
+async function request(address, method, route, { accept = [], ...sent } = {}) {
+  for (const wait of [...NEW_TRIES, null]) {
+    const { status, answer } = (await tryRequest(address, method, route, sent)) ?? {};
+    if (status === 200) return answer;
+    if (accept.includes(status)) return { refused: status };
+    // A refusal would be the same again.
+    if (status || wait === null) throw new Down();
+    await sleep(wait);
+  }
+}
+
+/**
+ * One try: the status and the JSON object of orga's answer, a success or a refusal. Null when it
+ * failed: no answer in 10 seconds, no connection, an error of the server, a redirection, which is
+ * never followed as the secret goes nowhere else, or an answer without the header that orga gives
+ * all of its own, such as the page of a proxy.
+ */
+async function tryRequest(address, method, route, { secret, body }) {
   try {
-    response = await fetch(`${address}/api/cli${route}`, {
+    const response = await fetch(`${address}/api/cli${route}`, {
       method,
       headers: {
         ...(secret && { Authorization: `Bearer ${secret}` }),
@@ -126,14 +162,13 @@ async function request(address, method, route, { secret, body, accept = [] } = {
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
-    answer = await response.json();
+    const { status } = response;
+    const answer = await response.json();
+    const answered = status === 200 || (status >= 400 && status < 500);
+    return answered && response.headers.has("Orga-Cli") ? { status, answer } : null;
   } catch {
-    throw new Down();
+    return null;
   }
-  if (typeof answer !== "object" || answer === null) throw new Down();
-  if (accept.includes(response.status)) return { refused: response.status };
-  if (response.status !== 200) throw new Down();
-  return answer;
 }
 
 /**
