@@ -1,0 +1,17 @@
+{
+  "name": "orga-cli",
+  "version": "0.1.0",
+  "description": "La ligne de commande d'orga : lire ses tâches et en créer depuis un terminal, ou laisser un agent le faire.",
+  "type": "module",
+  "bin": {
+    "orga": "orga.mjs"
+  },
+  "files": [
+    "orga.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": "github:sebastienpalanicaouden/orga-cli",
+  "license": "MIT"
+}
